@@ -39,10 +39,23 @@ module BundleUpdateInteractive
       puts
       puts legend
       puts
-      return if report.withheld_gems.empty?
+      puts_withheld_gems(report.withheld_gems)
+      puts_cooldown_gems(report.cooldown_gems)
+    end
+
+    def puts_withheld_gems(gems)
+      return if gems.empty?
 
       puts "The following gems are being held back and cannot be updated."
-      puts Table.withheld(report.withheld_gems).render
+      puts Table.withheld(gems).render
+      puts
+    end
+
+    def puts_cooldown_gems(gems)
+      return if gems.empty?
+
+      puts "The following gems have newer versions that are still within the release cooldown."
+      puts Table.withheld(gems).render
       puts
     end
 
@@ -61,7 +74,9 @@ module BundleUpdateInteractive
     def generate_report(options)
       whisper "Resolving latest gem versions..."
       updater_class = options.latest? ? Latest::Updater : Updater
-      updater = updater_class.new(groups: options.exclusively, only_explicit: options.only_explicit?)
+      updater = updater_class.new(
+        groups: options.exclusively, only_explicit: options.only_explicit?, cooldown: options.cooldown
+      )
 
       report = updater.generate_report
       populate_vulnerabilities_and_changelogs_concurrently(report) unless report.empty?

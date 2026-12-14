@@ -2,8 +2,9 @@
 
 module BundleUpdateInteractive
   class Updater
-    def initialize(groups: [], only_explicit: false)
+    def initialize(groups: [], only_explicit: false, cooldown: nil)
       @only_explicit = only_explicit
+      @cooldown = cooldown
       @gemfile = Gemfile.parse
       @current_lockfile = Lockfile.parse
       @candidate_gems = current_lockfile.gems_exclusively_installed_by(gemfile: gemfile, groups: groups) if groups.any?
@@ -12,13 +13,19 @@ module BundleUpdateInteractive
     def generate_report
       updatable_gems = find_updatable_gems
       withheld_gems = find_withheld_gems(exclude: updatable_gems.keys)
+      cooldown_gems = find_cooldown_gems(withheld_gems)
 
-      Report.new(current_lockfile: current_lockfile, updatable_gems: updatable_gems, withheld_gems: withheld_gems)
+      Report.new(
+        current_lockfile: current_lockfile,
+        updatable_gems: updatable_gems,
+        withheld_gems: withheld_gems.except(*cooldown_gems.keys),
+        cooldown_gems: cooldown_gems
+      )
     end
 
     def apply_updates(*gem_names)
       expanded_names = expand_gems_with_exact_dependencies(*gem_names)
-      BundlerCommands.update_gems_conservatively(*expanded_names)
+      BundlerCommands.update_gems_conservatively(*expanded_names, **cooldown_options)
 
       # Return the gems that were actually updated based on observed changes to the lock file
       updated_gems = build_outdated_gems(File.read("Gemfile.lock"))
@@ -33,12 +40,25 @@ module BundleUpdateInteractive
 
     private
 
-    attr_reader :gemfile, :current_lockfile, :candidate_gems, :only_explicit
+    attr_reader :gemfile, :current_lockfile, :candidate_gems, :only_explicit, :cooldown
+
+    def find_cooldown_gems(withheld_gems)
+      return {} if !cooldown || withheld_gems.empty?
+
+      eligible = BundlerCommands.parse_outdated(*withheld_gems.keys, cooldown: cooldown)
+      withheld_gems.reject { |name, gem| eligible[name] == gem.updated_version }
+    end
+
+    def cooldown_options
+      cooldown ? { cooldown: cooldown } : {}
+    end
 
     def find_updatable_gems
       return {} if candidate_gems && candidate_gems.empty?
 
-      updatable = build_outdated_gems(BundlerCommands.read_updated_lockfile(*Array(candidate_gems)))
+      updatable = build_outdated_gems(
+        BundlerCommands.read_updated_lockfile(*Array(candidate_gems), **cooldown_options)
+      )
       updatable = updatable.slice(*gemfile.gem_names) if only_explicit
       updatable
     end

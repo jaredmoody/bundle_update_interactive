@@ -7,20 +7,21 @@ require "set"
 
 module BundleUpdateInteractive
   class Report
-    attr_reader :withheld_gems, :updatable_gems
+    attr_reader :withheld_gems, :cooldown_gems, :updatable_gems
 
-    def initialize(current_lockfile:, withheld_gems:, updatable_gems:)
+    def initialize(current_lockfile:, withheld_gems:, updatable_gems:, cooldown_gems: {})
       @current_lockfile = current_lockfile
       @withheld_gems = withheld_gems.freeze
+      @cooldown_gems = cooldown_gems.freeze
       @updatable_gems = updatable_gems.freeze
     end
 
     def empty?
-      withheld_gems.empty? && updatable_gems.empty?
+      withheld_gems.empty? && cooldown_gems.empty? && updatable_gems.empty?
     end
 
     def all_gems
-      @all_gems ||= withheld_gems.merge(updatable_gems)
+      @all_gems ||= withheld_gems.merge(cooldown_gems, updatable_gems)
     end
 
     def scan_for_vulnerabilities!

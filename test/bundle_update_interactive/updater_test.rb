@@ -41,6 +41,19 @@ module BundleUpdateInteractive
       end
     end
 
+    def test_withheld_gems_that_are_only_waiting_on_cooldown_are_reported_separately
+      Dir.chdir(File.expand_path("../fixtures", __dir__)) do
+        BundlerCommands.expects(:read_updated_lockfile).with(cooldown: 7).returns(File.read("Gemfile.lock.updated"))
+        BundlerCommands.expects(:parse_outdated).with("puma").returns({ "puma" => "6.9.0" })
+        BundlerCommands.expects(:parse_outdated).with("puma", cooldown: 7).returns({})
+
+        report = Updater.new(cooldown: 7).generate_report
+
+        assert_equal %w[puma], report.cooldown_gems.keys
+        assert_empty report.withheld_gems
+      end
+    end
+
     def test_generates_a_report_of_updatable_gems_for_development_and_test_groups
       VCR.use_cassette("changelog_requests") do
         Dir.chdir(File.expand_path("../fixtures", __dir__)) do

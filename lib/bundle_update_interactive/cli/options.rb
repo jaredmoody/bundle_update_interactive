@@ -71,6 +71,15 @@ module BundleUpdateInteractive
             parser.on("--latest", "Modify the Gemfile to allow the latest gem versions") do
               options.latest = true
             end
+            parser.on(
+              "--cooldown=DAYS",
+              Integer,
+              "Skip gem versions released within the last DAYS days (requires Bundler 4+)"
+            ) do |value|
+              raise OptionParser::InvalidArgument, "--cooldown must be zero or more days" if value.negative?
+
+              options.cooldown = value
+            end
             parser.on("--only-explicit", "Update Gemfile gems only (no indirect dependencies)") do
               options.only_explicit = true
             end
@@ -96,7 +105,7 @@ module BundleUpdateInteractive
         end
       end
 
-      attr_accessor :exclusively
+      attr_accessor :exclusively, :cooldown
       attr_writer :commit, :latest, :only_explicit
 
       def initialize
