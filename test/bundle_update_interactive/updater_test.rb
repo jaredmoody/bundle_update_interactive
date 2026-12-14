@@ -11,7 +11,7 @@ module BundleUpdateInteractive
         Dir.chdir(File.expand_path("../fixtures", __dir__)) do
           updated_lockfile = File.read("Gemfile.lock.updated")
           BundlerCommands.expects(:parse_outdated).returns({})
-          BundlerCommands.expects(:read_updated_lockfile).with.returns(updated_lockfile)
+          BundlerCommands.expects(:read_updated_lockfile).with(cooldown: nil).returns(updated_lockfile)
           mock_vulnerable_gems("actionpack", "rexml", "devise")
 
           report = Updater.new.generate_report
@@ -27,7 +27,7 @@ module BundleUpdateInteractive
       VCR.use_cassette("changelog_requests") do
         Dir.chdir(File.expand_path("../fixtures", __dir__)) do
           updated_lockfile = File.read("Gemfile.lock.updated")
-          BundlerCommands.expects(:read_updated_lockfile).with.returns(updated_lockfile)
+          BundlerCommands.expects(:read_updated_lockfile).with(cooldown: nil).returns(updated_lockfile)
 
           # Although sqlite3 is a pinned gem, it is updatable and thus excluded from the outdated check.
           # Therefore puma is the only pinned gem to check.
@@ -38,6 +38,32 @@ module BundleUpdateInteractive
           withheld_table = CLI::Table.withheld(report.withheld_gems).render
           assert_matches_snapshot(withheld_table)
         end
+      end
+    end
+
+    def test_withheld_gems_that_are_only_waiting_on_cooldown_are_reported_separately
+      Dir.chdir(File.expand_path("../fixtures", __dir__)) do
+        BundlerCommands.expects(:read_updated_lockfile).with(cooldown: 7).returns(File.read("Gemfile.lock.updated"))
+        BundlerCommands.expects(:parse_outdated).with("puma").returns({ "puma" => "6.9.0" })
+        BundlerCommands.expects(:list_gems_in_cooldown).with("puma", cooldown: 7).returns(%w[puma])
+
+        report = Updater.new(cooldown: 7).generate_report
+
+        assert_equal %w[puma], report.cooldown_gems.keys
+        assert_empty report.withheld_gems
+      end
+    end
+
+    def test_withheld_gems_that_are_out_of_cooldown_are_still_reported_as_withheld
+      Dir.chdir(File.expand_path("../fixtures", __dir__)) do
+        BundlerCommands.expects(:read_updated_lockfile).with(cooldown: 7).returns(File.read("Gemfile.lock.updated"))
+        BundlerCommands.expects(:parse_outdated).with("puma").returns({ "puma" => "6.9.0" })
+        BundlerCommands.expects(:list_gems_in_cooldown).with("puma", cooldown: 7).returns([])
+
+        report = Updater.new(cooldown: 7).generate_report
+
+        assert_empty report.cooldown_gems
+        assert_equal %w[puma], report.withheld_gems.keys
       end
     end
 
@@ -60,7 +86,8 @@ module BundleUpdateInteractive
               web-console
               websocket
               xpath
-            ]
+            ],
+            cooldown: nil
           ).returns(updated_lockfile)
           mock_vulnerable_gems("actionpack", "rexml", "devise")
 
@@ -103,7 +130,8 @@ module BundleUpdateInteractive
             activestorage
             activesupport
             railties
-          ]
+          ],
+          cooldown: nil
         )
 
         updater = Updater.new

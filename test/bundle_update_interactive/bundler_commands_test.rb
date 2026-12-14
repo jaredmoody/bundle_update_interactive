@@ -76,6 +76,18 @@ module BundleUpdateInteractive
       assert_match(/bundle outdated command failed/i, error.message)
     end
 
+    def test_list_gems_in_cooldown_returns_gems_whose_newest_version_is_in_cooldown
+      expect_backticks("/exe/bundle outdated --parseable --cooldown=7 puma rack rake", captures: <<~STDOUT)
+
+        puma (newest 7.0.1, installed 6.4.2, requested ~> 6.4, in cooldown for 1 more day)
+        rack (newest 3.2.9, installed 3.1.24, requested ~> 3.1.0)
+        rake (newest 13.4.2, installed 12.3.3, in cooldown for 4 more days, newest out of cooldown 13.2.0)
+      STDOUT
+
+      result = BundlerCommands.list_gems_in_cooldown("puma", "rack", "rake", cooldown: 7)
+      assert_equal %w[puma rake], result
+    end
+
     private
 
     def expect_backticks(command, captures: "", success: true)

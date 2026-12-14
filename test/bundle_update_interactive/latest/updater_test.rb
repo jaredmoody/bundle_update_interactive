@@ -8,7 +8,7 @@ module BundleUpdateInteractive
       def test_generate_report_doesnt_run_bundle_outdated_and_always_returns_no_withheld_gems
         within_fixture_copy do
           updated_lockfile = File.read("Gemfile.lock.updated")
-          BundlerCommands.expects(:read_updated_lockfile).with.returns(updated_lockfile)
+          BundlerCommands.expects(:read_updated_lockfile).with(cooldown: nil).returns(updated_lockfile)
           BundlerCommands.expects(:parse_outdated).never
 
           report = Updater.new.generate_report
